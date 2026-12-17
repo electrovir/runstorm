@@ -3,6 +3,7 @@ import {wrapInTry} from '@augment-vir/common';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {WatchdogMessageType, type WatchdogMessage} from './watchdog-data.js';
 
 /**
@@ -25,7 +26,8 @@ function resolveWatchdogStartupArgs() {
             ? [
                   '--no-warnings',
                   '--import',
-                  createRequire(import.meta.url).resolve('tsx'),
+                  /** `--import` needs a URL: Windows rejects raw absolute paths like `D:\...`. */
+                  pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href,
               ]
             : []),
         resolve(
