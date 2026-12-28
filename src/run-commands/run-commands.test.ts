@@ -314,40 +314,44 @@ describe(runCommandMatrix.name, () => {
         },
         {
             it: 'runs multiple rows to success',
+            /**
+             * Row b's head start has to outlast how long a worker can take to boot on a loaded
+             * Windows runner, or row a's exit can log after row b's output.
+             */
             inputs: [
                 [
                     [
                         {
-                            command: 'sleep 1; echo "one-a"',
+                            command: 'echo "one-a"',
                             name: 'row1a',
                             color: ColorKey.blue,
                         },
                         {
-                            command: 'sleep 2; echo "one-b"',
+                            command: 'sleep 3; echo "one-b"',
                             name: 'row1b',
                             color: ColorKey.red,
                         },
                     ],
                     [
                         {
-                            command: 'sleep 1; echo "two-a"',
+                            command: 'echo "two-a"',
                             name: 'row2a',
                             color: ColorKey.green,
                         },
                         {
-                            command: 'sleep 2; echo "two-b"',
+                            command: 'sleep 3; echo "two-b"',
                             name: 'row2b',
                             color: ColorKey.yellow,
                         },
                     ],
                     [
                         {
-                            command: 'sleep 1; echo "three-a"',
+                            command: 'echo "three-a"',
                             name: 'row3a',
                             color: ColorKey.cyan,
                         },
                         {
-                            command: 'sleep 2; echo "three-b"',
+                            command: 'sleep 3; echo "three-b"',
                             name: 'row3b',
                             color: ColorKey.magenta,
                         },
