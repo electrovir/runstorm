@@ -23,6 +23,7 @@ export function isProcessRunning(processId: number) {
     }
 }
 
+/* node:coverage ignore next 11: only executes on Linux and macOS. */
 function isPosixProcessGroupRunning(processGroupId: number) {
     return isProcessRunning(-processGroupId);
 }

@@ -4,6 +4,7 @@ import {describe, it} from '@augment-vir/test';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {
     isChildProcessTreeRunning,
     stopChildProcessTree,
@@ -15,7 +16,7 @@ function createWatchdogStartupArgs() {
         ? [
               '--no-warnings',
               '--import',
-              createRequire(import.meta.url).resolve('tsx'),
+              pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href,
               resolve(import.meta.dirname, './child-process-watchdog.script.ts'),
           ]
         : [

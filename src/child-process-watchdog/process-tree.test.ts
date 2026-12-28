@@ -1,4 +1,5 @@
 import {assert, waitUntil} from '@augment-vir/assert';
+import {currentOperatingSystem, OperatingSystem} from '@augment-vir/node';
 import {describe, it} from '@augment-vir/test';
 import {spawnExitedProcessId, spawnStubbornProcessId} from './detached-process.mock.js';
 import {isChildProcessTreeRunning, isProcessRunning, stopChildProcessTree} from './process-tree.js';
@@ -18,8 +19,9 @@ describe(isProcessRunning.name, () => {
         /**
          * Signaling PID 1 fails with `EPERM` rather than `ESRCH` for any non-root user. Reporting
          * that as "not running" is how a watchdog would wrongly conclude its parent had died.
+         * Windows has no PID 1; its System process is always PID 4 and is just as inaccessible.
          */
-        assert.isTrue(isProcessRunning(1));
+        assert.isTrue(isProcessRunning(currentOperatingSystem === OperatingSystem.Windows ? 4 : 1));
     });
 });
 

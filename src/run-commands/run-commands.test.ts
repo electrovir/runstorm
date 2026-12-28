@@ -6,6 +6,7 @@ import {
     removeColor,
     type PartialWithUndefined,
 } from '@augment-vir/common';
+import {currentOperatingSystem, OperatingSystem} from '@augment-vir/node';
 import {describe, it, itCases} from '@augment-vir/test';
 import {existsSync} from 'node:fs';
 import {readFile, rm} from 'node:fs/promises';
@@ -22,6 +23,9 @@ import {
     runRawCommands,
     type RunCommandOptions,
 } from './run-commands.js';
+
+/** Prints the shell's working directory as a native path; Git Bash's `pwd` prints POSIX-style ones. */
+const printCwdCommand = 'node -p "process.cwd()"';
 
 describe(runRawCommands.name, () => {
     async function testRawCommands(
@@ -250,13 +254,13 @@ describe(runCommandMatrix.name, () => {
             await runCommandMatrix([
                 [
                     {
-                        command: 'pwd',
+                        command: printCwdCommand,
                         color: ColorKey.blue,
                         name: 'first',
                         cwd: repoDirPath,
                     },
                     {
-                        command: 'sleep 2 && pwd',
+                        command: `sleep 2 && ${printCwdCommand}`,
                         color: ColorKey.red,
                         name: 'second',
                         cwd: srcDirPath,
@@ -283,13 +287,13 @@ describe(runCommandMatrix.name, () => {
                 [
                     [
                         {
-                            command: 'pwd',
+                            command: printCwdCommand,
                             color: ColorKey.blue,
                             name: 'first',
                             cwd: repoDirPath,
                         },
                         {
-                            command: 'sleep 2 && pwd',
+                            command: `sleep 2 && ${printCwdCommand}`,
                             color: ColorKey.red,
                             name: 'second',
                             cwd: srcDirPath,
@@ -610,13 +614,13 @@ describe(runCommands.name, () => {
             inputs: [
                 [
                     {
-                        command: 'pwd',
+                        command: printCwdCommand,
                         color: ColorKey.blue,
                         name: 'first',
                         cwd: repoDirPath,
                     },
                     {
-                        command: 'sleep 2 && pwd',
+                        command: `sleep 2 && ${printCwdCommand}`,
                         color: ColorKey.red,
                         name: 'second',
                         cwd: srcDirPath,
@@ -678,77 +682,81 @@ describe(runCommands.name, () => {
         );
     });
 
-    it('lets a terminated command shut down within its grace period', async () => {
-        /**
-         * The watchdog reaps whatever is still registered when RunStorm's standard input pipe
-         * closes. Doing that the instant `runCommands` returns would SIGKILL commands that are
-         * still inside their SIGTERM grace period. The marker file is the only usable evidence:
-         * `worker.terminate()` has already torn down the thread that was piping the command's
-         * output, so nothing the command prints after being signaled can reach these loggers.
-         */
-        const markerFilePath = join(tmpdir(), `runstorm-graceful-shutdown-${process.pid}.txt`);
-        await rm(markerFilePath, {
-            force: true,
-        });
-        /**
-         * The shutdown delay has to outlast the watchdog's own startup, or an immediate sweep would
-         * land after the marker was already written and the test would pass either way. It still
-         * has to finish well inside `defaultDestroyForceKillDelayMs`.
-         */
-        const command = [
-            'node -e "',
-            "process.on('SIGTERM', () => setTimeout(() => {require('node:fs').writeFileSync(",
-            `'${markerFilePath}', 'shut down cleanly'); process.exit(0);}, 1_200));`,
-            "console.log('ready');",
-            'setInterval(() => {}, 1_000);',
-            '"',
-        ].join(' ');
-        const ready = new DeferredPromise();
-
-        const promise = runCommands(
-            [
-                {
-                    command,
-                    name: 'graceful',
-                },
-            ],
-            {
-                disableSummary: true,
-                loggers: {
-                    stdout(output) {
-                        if (output.includes('ready')) {
-                            ready.resolve();
-                        }
-                    },
-                    stderr() {
-                        return undefined;
-                    },
-                },
-            },
-        );
-
-        await ready.promise;
-        process.emit('SIGINT');
-        await promise;
-
-        try {
-            await waitUntil.isTrue(
-                async () => (await readFile(markerFilePath, 'utf8')) === 'shut down cleanly',
-                {
-                    interval: {
-                        milliseconds: 50,
-                    },
-                    timeout: {
-                        seconds: 5,
-                    },
-                },
-            );
-        } finally {
+    /** Windows never delivers SIGTERM, so a command there has no shutdown signal to handle. */
+    (currentOperatingSystem === OperatingSystem.Windows ? it.skip : it)(
+        'lets a terminated command shut down within its grace period',
+        async () => {
+            /**
+             * The watchdog reaps whatever is still registered when RunStorm's standard input pipe
+             * closes. Doing that the instant `runCommands` returns would SIGKILL commands that are
+             * still inside their SIGTERM grace period. The marker file is the only usable evidence:
+             * `worker.terminate()` has already torn down the thread that was piping the command's
+             * output, so nothing the command prints after being signaled can reach these loggers.
+             */
+            const markerFilePath = join(tmpdir(), `runstorm-graceful-shutdown-${process.pid}.txt`);
             await rm(markerFilePath, {
                 force: true,
             });
-        }
-    });
+            /**
+             * The shutdown delay has to outlast the watchdog's own startup, or an immediate sweep
+             * would land after the marker was already written and the test would pass either way.
+             * It still has to finish well inside `defaultDestroyForceKillDelayMs`.
+             */
+            const command = [
+                'node -e "',
+                "process.on('SIGTERM', () => setTimeout(() => {require('node:fs').writeFileSync(",
+                `'${markerFilePath}', 'shut down cleanly'); process.exit(0);}, 1_200));`,
+                "console.log('ready');",
+                'setInterval(() => {}, 1_000);',
+                '"',
+            ].join(' ');
+            const ready = new DeferredPromise();
+
+            const promise = runCommands(
+                [
+                    {
+                        command,
+                        name: 'graceful',
+                    },
+                ],
+                {
+                    disableSummary: true,
+                    loggers: {
+                        stdout(output) {
+                            if (output.includes('ready')) {
+                                ready.resolve();
+                            }
+                        },
+                        stderr() {
+                            return undefined;
+                        },
+                    },
+                },
+            );
+
+            await ready.promise;
+            process.emit('SIGINT');
+            await promise;
+
+            try {
+                await waitUntil.isTrue(
+                    async () => (await readFile(markerFilePath, 'utf8')) === 'shut down cleanly',
+                    {
+                        interval: {
+                            milliseconds: 50,
+                        },
+                        timeout: {
+                            seconds: 5,
+                        },
+                    },
+                );
+            } finally {
+                await rm(markerFilePath, {
+                    force: true,
+                });
+            }
+        },
+    );
 
     it('terminates running workers on SIGINT', async () => {
         const started = new DeferredPromise();
