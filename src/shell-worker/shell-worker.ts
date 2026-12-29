@@ -17,6 +17,7 @@ import {
     type Values,
 } from '@augment-vir/common';
 import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {Worker} from 'node:worker_threads';
 import {assertValidShape} from 'object-shape-tester';
 import {defineTypedCustomEvent, ListenTarget} from 'typed-event-target';
@@ -148,7 +149,7 @@ export class ShellWorker extends ListenTarget<WorkerEvent> {
         /* node:coverage ignore next 8: all tests run in TS */
         const worker = import.meta.filename.endsWith('.ts')
             ? new Worker(
-                  `import('tsx/esm/api').then(({ register }) => { register(); import('${workerPath}') })`,
+                  `import('tsx/esm/api').then(({ register }) => { register(); import(${JSON.stringify(pathToFileURL(workerPath).href)}) })`,
                   {
                       eval: true,
                   },

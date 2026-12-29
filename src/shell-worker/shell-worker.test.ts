@@ -1,9 +1,39 @@
+// cspell:words taskkill
 import {assert, assertWrap, waitUntil} from '@augment-vir/assert';
-import {DeferredPromise, wait} from '@augment-vir/common';
+import {DeferredPromise} from '@augment-vir/common';
+import {currentOperatingSystem, OperatingSystem} from '@augment-vir/node';
 import {describe, it} from '@augment-vir/test';
+import {execFileSync} from 'node:child_process';
 import {constants} from 'node:os';
 import {resolve} from 'node:path';
+import {isProcessRunning} from '../child-process-watchdog/process-tree.js';
 import {ShellWorker} from './shell-worker.js';
+
+const isWindows = currentOperatingSystem === OperatingSystem.Windows;
+
+/**
+ * Checks for a live member of a POSIX process group. Zombies don't count: a killed command stays
+ * one until Node reaps it, and nothing does once the worker thread that spawned it is gone.
+ */
+function isProcessGroupAlive(processGroupId: number) {
+    return execFileSync('/bin/ps', [
+        '-A',
+        '-o',
+        'pgid=,stat=',
+    ])
+        .toString()
+        .split('\n')
+        .some((line) => {
+            const [
+                groupId,
+                state,
+            ] = line.trim().split(/\s+/);
+            return Number(groupId) === processGroupId && !state?.startsWith('Z');
+        });
+}
+
+/** Prints the shell's working directory as a native path; Git Bash's `pwd` prints POSIX-style ones. */
+const printCwdCommand = 'node -p "process.cwd()"';
 
 describe(ShellWorker.name, () => {
     it('completes a worker', async () => {
@@ -14,7 +44,8 @@ describe(ShellWorker.name, () => {
             errors: [],
         });
     });
-    it('preserves signal exit codes', async () => {
+    /** Windows has no signals: Git Bash's emulated `kill -TERM $$` exits with code 3840 instead. */
+    (isWindows ? it.skip : it)('preserves signal exit codes', async () => {
         /**
          * A signal-killed child reports a `null` exit code, which must not be flattened to the `0`
          * that means success. RunStorm signals commands itself, so that would report every
@@ -127,14 +158,14 @@ describe(ShellWorker.name, () => {
     it('runs in different directory', async () => {
         const cwd = resolve(process.cwd(), '..');
 
-        assert.deepEquals(await ShellWorker.completeWorker('pwd'), {
+        assert.deepEquals(await ShellWorker.completeWorker(printCwdCommand), {
             exitCode: 0,
             stderr: '',
             stdout: process.cwd() + '\n',
             errors: [],
         });
         assert.deepEquals(
-            await ShellWorker.completeWorker('pwd', {
+            await ShellWorker.completeWorker(printCwdCommand, {
                 cwd,
             }),
             {
@@ -230,19 +261,19 @@ describe(ShellWorker.name, () => {
 
         /**
          * `destroy()` returns as soon as the worker thread terminates, but the orphaned shell child
-         * may still be in its SIGTERM grace period. Wait past the configured force-kill delay
-         * before probing.
+         * may still be in its SIGTERM grace period, so wait past the configured force-kill delay.
+         * Windows has no process groups; `taskkill /T /F` takes the whole tree down with the root.
          */
-        await wait({
-            milliseconds: 500,
-        });
-
-        /**
-         * `process.kill(-pgid, 0)` doesn't deliver a signal — it just probes the process group. If
-         * the SIGKILL fallback ran, the group is empty and the call throws ESRCH.
-         */
-        assert.throws(() => {
-            process.kill(-childPid, 0);
-        });
+        await waitUntil.isFalse(
+            () => (isWindows ? isProcessRunning(childPid) : isProcessGroupAlive(childPid)),
+            {
+                interval: {
+                    milliseconds: 100,
+                },
+                timeout: {
+                    seconds: 5,
+                },
+            },
+        );
     });
 });
