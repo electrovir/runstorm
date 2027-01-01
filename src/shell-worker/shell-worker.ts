@@ -31,7 +31,8 @@ import {
 } from './worker-data.js';
 
 /**
- * Emitted from a {@link ShellWorker} when its underlying Worker exits.
+ * Emitted from a {@link ShellWorker} when its shell command exits or its underlying Worker exits,
+ * whichever comes first.
  *
  * @category Event
  */
@@ -188,6 +189,12 @@ export class ShellWorker extends ListenTarget<WorkerEvent> {
     /** All errors from the worker thread are accumulated here. */
     public readonly errors: Error[] = [];
 
+    /**
+     * Kept apart from the public listeners on purpose: a caller's listener that throws, or a
+     * `removeAllListeners()` call, must not leave `waitForExit` pending forever.
+     */
+    protected readonly exited = new DeferredPromise();
+
     protected constructor(
         /** The command that the shell worker thread is to execute. */
         protected readonly workerCommand: Readonly<WorkerCommand>,
@@ -274,18 +281,12 @@ export class ShellWorker extends ListenTarget<WorkerEvent> {
         );
     }
 
-    /** Wait for the worker to exit (if it hasn't already exited). */
+    /**
+     * Wait for the shell command to exit (if it hasn't already). With `keepAlive`, the worker
+     * thread stays alive afterwards.
+     */
     public async waitForExit() {
-        if (this.exitCode == undefined) {
-            const exitDispatched = new DeferredPromise();
-            // eslint-disable-next-line @typescript-eslint/no-deprecated
-            this.worker.once('exit', () => {
-                exitDispatched.resolve();
-            });
-
-            await exitDispatched.promise;
-            await waitUntil.isDefined(() => this.exitCode);
-        }
+        await this.exited.promise;
         const exitCode = assertWrap.isDefined(this.exitCode);
 
         return {
@@ -398,6 +399,7 @@ export class ShellWorker extends ListenTarget<WorkerEvent> {
                     }
 
                     makeWritable(this).exitCode = assertWrap.isDefined(message.exitCode);
+                    this.exited.resolve();
                     if (this.childPid != undefined) {
                         this.options.onChildProcessExited?.(this.childPid);
                     }
@@ -435,6 +437,7 @@ export class ShellWorker extends ListenTarget<WorkerEvent> {
                 return;
             }
             makeWritable(this).exitCode = exitCode;
+            this.exited.resolve();
 
             this.dispatch(
                 new WorkerExitEvent({

@@ -105,7 +105,7 @@ describe(ShellWorker.name, () => {
         });
     });
     it('keeps alive', async () => {
-        const worker = await ShellWorker.startWorker('echo "test"', {
+        const worker = await ShellWorker.startWorker('sleep 1; echo "test"', {
             keepAlive: true,
         });
 
@@ -233,6 +233,15 @@ describe(ShellWorker.name, () => {
         await worker.destroy();
 
         assert.notStrictEquals(await deferredExitCode.promise, 0);
+    });
+    it('stops starting when the worker exits before starting', async () => {
+        const worker = ShellWorker.createWorker('echo "test"', {
+            /** A module with no message listener, so the thread exits without acknowledging start. */
+            workerFilePath: resolve(import.meta.dirname, 'worker-data.ts'),
+        });
+        await worker.startExecution();
+
+        assert.isFalse(worker.hasStarted);
     });
     it('escalates to SIGKILL when the child ignores SIGTERM', async () => {
         /**
