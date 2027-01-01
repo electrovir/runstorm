@@ -264,8 +264,8 @@ export class ShellWorker extends ListenTarget<WorkerEvent> {
             },
             {
                 /**
-                 * Booting a worker thread can take well over the default `waitUntil` timeout when
-                 * many workers start at once on a loaded machine (such as a CI runner).
+                 * Booting a worker thread can take well over the default `waitUntil` timeout when many
+                 * workers start at once on a loaded machine (such as a CI runner).
                  */
                 timeout: {
                     minutes: 5,
@@ -359,9 +359,7 @@ export class ShellWorker extends ListenTarget<WorkerEvent> {
                 return;
             }
             try {
-                assertValidShape(message, fromWorkerMessageShape, {
-                    allowExtraKeys: true,
-                });
+                assertValidShape(message, fromWorkerMessageShape);
 
                 if (message.type === FromWorkerMessageType.Starting) {
                     makeWritable(this).hasStarted = true;

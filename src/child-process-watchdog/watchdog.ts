@@ -113,9 +113,7 @@ export function startChildProcessWatchdog({
 
     lineReader.on('line', (line) => {
         try {
-            const message = parseJsonWithShape(line, watchdogMessageShape, {
-                allowExtraKeys: true,
-            });
+            const message = parseJsonWithShape(line, watchdogMessageShape);
             watchdogMessageHandlers[message.type](watchdogState, message);
         } catch {
             /**

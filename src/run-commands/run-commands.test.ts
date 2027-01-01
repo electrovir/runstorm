@@ -702,9 +702,9 @@ describe(runCommands.name, () => {
                 force: true,
             });
             /**
-             * The shutdown delay has to outlast the watchdog's own startup, or an immediate sweep
-             * would land after the marker was already written and the test would pass either way.
-             * It still has to finish well inside `defaultDestroyForceKillDelayMs`.
+             * The shutdown delay has to outlast the watchdog's own startup, or an immediate sweep would
+             * land after the marker was already written and the test would pass either way. It still
+             * has to finish well inside `defaultDestroyForceKillDelayMs`.
              */
             const command = [
                 'node -e "',

@@ -37,7 +37,14 @@ export type CommandLogParams = {
     >;
     lastColors: Record<LogOutputType, string[]>;
     loggers: CommandLoggers;
-    options: Readonly<Pick<RunCommandOptions, 'disableColorPreserve'>>;
+    options: Readonly<
+        SelectFrom<
+            RunCommandOptions,
+            {
+                disableColorPreserve: true;
+            }
+        >
+    >;
     output: string;
     outputType: LogOutputType;
 };
@@ -190,8 +197,8 @@ export function createSummary(
             const exitCode =
                 exits[commandIndex] ??
                 /**
-                 * If the exit code isn't found, that means that the run terminated before this
-                 * command could even start up so it's considered cancelled.
+                 * If the exit code isn't found, that means that the run terminated before this command
+                 * could even start up so it's considered cancelled.
                  */
                 'cancelled';
             const prefixPad = longestCommandNameLength - command.name.length;

@@ -1,4 +1,4 @@
-import {assert, check} from '@augment-vir/assert';
+import {assert} from '@augment-vir/assert';
 import {ensureError} from '@augment-vir/common';
 import {spawn} from 'node:child_process';
 import {constants} from 'node:os';
@@ -92,13 +92,11 @@ assertedPort.on('message', async (message) => {
      * `type` field but wrong value still fall through to be reported as protocol errors.
      */
     /* node:coverage ignore next 3: only reached on Node 24+ where tsx posts internal messages. */
-    if (!check.isObject(message) || !('type' in message)) {
+    if (message?.type == undefined) {
         return;
     }
     try {
-        assertValidShape(message, toWorkerMessageShape, {
-            allowExtraKeys: true,
-        });
+        assertValidShape(message, toWorkerMessageShape);
 
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (message.type === ToWorkerMessageType.Start) {
